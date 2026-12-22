@@ -16,6 +16,12 @@ import win32process
 import win32ui
 import win32con
 
+try:
+    import dpi_aware
+    dpi_aware.ensure_dpi_aware()
+except Exception:
+    pass
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.GetWindowDisplayAffinity.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]

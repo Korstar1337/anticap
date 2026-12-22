@@ -28,6 +28,12 @@ import psutil
 
 import inject_shield
 
+try:
+    import dpi_aware
+    dpi_aware.ensure_dpi_aware()
+except Exception:
+    pass
+
 u = ctypes.WinDLL("user32", use_last_error=True)
 u.GetWindowDisplayAffinity.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 u.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]

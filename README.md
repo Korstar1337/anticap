@@ -1,4 +1,4 @@
-﻿# anticap — Windows 反采集 / 反监控工具箱
+# anticap — Windows 反采集 / 反监控工具箱
 
 > 面向「老师发一个 AI 写的抓屏/窗口监控软件」场景，覆盖截图、窗口标题/状态、
 > 窗口切换记录、剪贴板、驱动级抓屏五条链路。全部纯 Python + ctypes，无需编译器。
@@ -35,6 +35,33 @@
 - 注入安全：算不出目标函数地址就放弃（不兜底）、只对 x64、跳过系统关键进程、
   每窗口只注入一次
 # 通用反采集套件（不依赖目标软件名）
+
+## 最终推荐：最精简最有效的一套（只看这一节就够）
+
+日常上课只需要 **3 个命令**，按顺序跑：
+
+```bat
+cd /d D:\AI\91\anticap
+python preflight.py            :: 1. 环境自检（可选，出问题才看）
+python protect_mine.py         :: 2. 主护盾：AI+浏览器 常驻防截屏（核心）
+python watch.py                :: 3. 自愈守护：护盾掉了自动补，监控可疑进程
+```
+
+对方软件装好后，拿到它的 PID，再补一刀（可选但最狠）：
+
+```bat
+python status.py                              :: 看状态面板，拿 PID
+python patch_api.py --pid <PID> --preset capture   :: 远程打桩废掉它的 BitBlt/PrintWindow
+python patch_api.py --restore                      :: 要还原时
+```
+
+**为什么这三个就够**：
+- `protect_mine.py` 让 `BitBlt / PrintWindow / 桌面复制` 抓到的画面全黑（实测 75% → 0%）
+- `watch.py` 保证护盾不会被对方重置、helper 挂了自动重启
+- `patch_api.py` 直接从对方进程里废掉采集 API，比被动防护更彻底
+
+其他 20 个脚本是「加料」：虚拟屏隔离、窗口切换迷雾、日志清理、剪贴板、驱动扫描、
+混淆分析、热键、演示、一键撤销等，按需用，不影响上面三条主线。
 
 ## 本轮补齐的缺口（第 14 轮审计）
 

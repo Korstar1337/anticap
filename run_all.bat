@@ -26,9 +26,12 @@ echo  [f] 环境自检        preflight.py
 echo  [g] 驱动抓屏检测    drvscan.py
 echo  [h] 剪贴板防护      clipguard.py watch
 echo  [i] 全局热键        hotkey.py
+echo  [j] 状态面板        status.py
+echo  [k] 远程patch采集API patch_api.py
+echo  [l] 守护自愈        watch.py
 echo  [q] 退出
 echo.
-set /p choice=请选择 [0-9/a-i/q]:
+set /p choice=请选择 [0-9/a-l/q]:
 
 if "%choice%"=="0" (
   set /p target=请输入软件路径: 
@@ -118,6 +121,21 @@ if /i "%choice%"=="h" (
 )
 if /i "%choice%"=="i" (
   start "热键" cmd /k "python hotkey.py"
+  goto :eof
+)
+if /i "%choice%"=="j" (
+  python status.py
+  pause
+  goto :eof
+)
+if /i "%choice%"=="k" (
+  set /p target=请输入采集软件 PID: 
+  python patch_api.py --pid %target% --preset capture
+  pause
+  goto :eof
+)
+if /i "%choice%"=="l" (
+  start "守护" cmd /k "python watch.py"
   goto :eof
 )
 if /i "%choice%"=="q" exit

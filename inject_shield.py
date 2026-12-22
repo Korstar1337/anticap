@@ -33,6 +33,12 @@ import win32gui
 import win32process
 import psutil
 
+try:
+    import dpi_aware
+    dpi_aware.ensure_dpi_aware()
+except Exception:
+    pass
+
 k = ctypes.WinDLL("kernel32", use_last_error=True)
 u = ctypes.WinDLL("user32", use_last_error=True)
 

@@ -25,6 +25,12 @@ import win32gui
 import win32process
 import psutil
 
+try:
+    import dpi_aware
+    dpi_aware.ensure_dpi_aware()
+except Exception:
+    pass
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 EVENT_SYSTEM_FOREGROUND = 0x0003

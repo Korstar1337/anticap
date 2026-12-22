@@ -28,6 +28,12 @@ import psutil
 
 import inject_shield
 
+try:
+    import dpi_aware
+    dpi_aware.ensure_dpi_aware()
+except Exception:
+    pass
+
 u = ctypes.WinDLL("user32", use_last_error=True)
 g = ctypes.WinDLL("gdi32", use_last_error=True)
 WDA = 0x11

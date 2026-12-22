@@ -234,7 +234,20 @@ def cmd_protect():
     return 0
 
 
+def cmd_status():
+    import subprocess as sp
+    return sp.run([sys.executable, os.path.join(HERE, "status.py")]).returncode
+
+
+def cmd_patch(rest):
+    import subprocess as sp
+    return sp.run([sys.executable, os.path.join(HERE, "patch_api.py")] + rest).returncode
+
+
 def main():
+    # patch 子命令的参数直接透传给 patch_api.py，不走 argparse（避免 REMAINDER 的坑）
+    if len(sys.argv) > 1 and sys.argv[1] == "patch":
+        return cmd_patch(sys.argv[2:])
     ap = argparse.ArgumentParser(description="一键总控")
     sub = ap.add_subparsers(dest="cmd")
     p1 = sub.add_parser("analyze"); p1.add_argument("path")
@@ -242,6 +255,7 @@ def main():
     sub.add_parser("protect")
     sub.add_parser("report")
     sub.add_parser("stop")
+    sub.add_parser("status")
     a = ap.parse_args()
     if a.cmd == "analyze":
         return cmd_analyze(a.path)
@@ -253,6 +267,8 @@ def main():
         return cmd_report()
     if a.cmd == "stop":
         return cmd_stop()
+    if a.cmd == "status":
+        return cmd_status()
     ap.print_help()
     return 0
 
