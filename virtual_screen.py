@@ -176,7 +176,11 @@ def launch_on(exe, desktop=VIRTUAL_NAME, args=()):
     si.dwFlags = STARTF_USESHOWWINDOW
     si.wShowWindow = SW_SHOW
     pi = PROCESS_INFORMATION()
-    cmdline = " ".join([exe] + list(args))
+    # 含空格的路径必须加双引号，否则 CreateProcessW 解析失败
+    def _q(s):
+        s = str(s)
+        return s if (s.startswith('"') and s.endswith('"')) or (" " not in s) else f'"{s}"'
+    cmdline = " ".join([_q(exe)] + [_q(a) for a in args])
     ok = k.CreateProcessW(None, cmdline, None, None, False, 0, None, None,
                           ctypes.byref(si), ctypes.byref(pi))
     if not ok:
@@ -192,28 +196,8 @@ def spawn_decoy(desktop="Default"):
     """在默认桌面（老师软件所在桌面）放诱饵窗口，让它抓到无害画面"""
     here = os.path.dirname(os.path.abspath(__file__))
     decoy_py = os.path.join(here, "_decoy_window.py")
-    if not os.path.exists(decoy_py):
-        with open(decoy_py, "w", encoding="utf-8") as f:
-            f.write('''# -*- coding: utf-8 -*-
-import tkinter as tk, random, time
-root = tk.Tk()
-root.title("系统资源监视器")
-root.geometry("900x600+60+60")
-txt = tk.Text(root, font=("Consolas", 11))
-txt.pack(fill="both", expand=True)
-names = ["svchost.exe", "explorer.exe", "dwm.exe", "spoolsv.exe", "SearchIndexer.exe"]
-def tick():
-    line = "%s  PID=%d  CPU=%.2f%%  MEM=%dKB\\n" % (
-        time.strftime("%H:%M:%S"), random.choice(names),
-        random.uniform(0, 3), random.randint(8000, 60000))
-    txt.insert("end", line)
-    txt.see("end")
-    root.after(1200, tick)
-txt.insert("end", "=== 系统进程快照（只读） ===\\n")
-tick()
-root.mainloop()
-''')
-    return launch_on(sys.executable, desktop, [f'"{decoy_py}"'])
+    # _decoy_window.py 随套件提供，纯 ctypes 原生 Win32 窗口，无 tkinter 依赖
+    return launch_on(sys.executable, desktop, [decoy_py])
 
 
 def cmd_status():

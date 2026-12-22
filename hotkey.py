@@ -30,8 +30,19 @@ WDA = 0x11
 
 u = ctypes.WinDLL("user32", use_last_error=True)
 u.GetWindowDisplayAffinity.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+u.GetWindowDisplayAffinity.restype = wintypes.BOOL
 
-state = {"on": True, "no_shield": False}
+state = {"on": False, "no_shield": False}
+
+
+def sync_state():
+    """从实际 affinity 同步护盾开关状态，避免启动后状态显示与实际不符"""
+    wins = harden.target_windows()
+    state["on"] = bool(wins) and all(
+        (lambda a: (u.GetWindowDisplayAffinity(h, ctypes.byref(a)) and a.value == WDA))(
+            wintypes.DWORD())
+        for h, _, _ in wins)
+    return state["on"]
 
 
 def toggle_shield():
@@ -64,6 +75,8 @@ def main():
                     help="修饰键: ctrl / alt / shift / ctrl+alt / ctrl+shift ...")
     a = ap.parse_args()
     state["no_shield"] = a.no_shield
+    sync_state()
+    print(f"[hotkey] 当前护盾状态: {'开' if state['on'] else '关'}")
 
     mods = {"ctrl": MOD_CONTROL, "alt": MOD_ALT, "shift": MOD_SHIFT}
     mod = 0

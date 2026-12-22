@@ -32,6 +32,7 @@ u.SetClipboardData.restype = wintypes.HANDLE
 k.GlobalLock.argtypes = [wintypes.HGLOBAL]
 k.GlobalLock.restype = wintypes.LPVOID
 k.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+k.GlobalUnlock.restype = wintypes.BOOL
 k.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
 k.GlobalAlloc.restype = wintypes.HGLOBAL
 CF_UNICODETEXT = 13

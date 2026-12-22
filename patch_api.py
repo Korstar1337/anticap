@@ -114,7 +114,8 @@ def _target_addr(pid, modname, funcname):
 def _load_state():
     if os.path.exists(STATE_FILE):
         try:
-            return json.load(open(STATE_FILE, encoding="utf-8"))
+            with open(STATE_FILE, encoding="utf-8") as f:
+                return json.load(f)
         except Exception:
             return []
     return []
@@ -122,7 +123,8 @@ def _load_state():
 
 def _save_state(data):
     try:
-        json.dump(data, open(STATE_FILE, "w", encoding="utf-8"), indent=1)
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1)
     except Exception:
         pass
 
@@ -195,10 +197,15 @@ def apply_preset(pid, preset, dry_run=False):
             if not ok:
                 print(f"  [x] {mod}!{fn}: WriteProcessMemory 失败 err={ctypes.get_last_error()}")
                 continue
+            # 去重：同一 (pid, addr) 只保留第一次的原始字节，否则重复打桩会
+            # 把「已打桩的字节」存成 orig，restore 时无法还原真正原样
+            state = [e for e in state if not (e["pid"] == pid and e["addr"] == addr)]
             state.append({"pid": pid, "name": name, "module": mod, "func": fn,
                           "addr": addr, "orig": orig_hex})
             done += 1
-            print(f"  [ok] {mod}!{fn} @ {hex(addr)} 已打桩 ({stub})")
+            already = orig_hex == stub_bytes.hex()
+            print(f"  [ok] {mod}!{fn} @ {hex(addr)} "
+                  f"{'已是桩（保持原字节）' if already else '已打桩'} ({stub})")
     finally:
         k.CloseHandle(h)
     _save_state(state)

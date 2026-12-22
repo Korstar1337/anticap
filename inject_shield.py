@@ -383,26 +383,46 @@ def _save_resident(pid, name, hwnd, p_code, p_param):
         except Exception:
             data = {}
     key = f"{pid}:{hwnd}"
+    # 同一窗口重复安装常驻线程前，先停掉旧的，避免内存泄漏和线程叠加
+    if key in data:
+        old = data[key]
+        h = k.OpenProcess(PROCESS_ALL_ACCESS, False, pid)
+        if h:
+            try:
+                written = ctypes.c_size_t(0)
+                flag = ctypes.c_ulong(1)
+                k.WriteProcessMemory(h, old["p_param"] + 32, ctypes.byref(flag), 4,
+                                     ctypes.byref(written))
+                import time
+                time.sleep(0.25)
+                k.VirtualFreeEx(h, old["p_code"], 0, 0x8000)
+                k.VirtualFreeEx(h, old["p_param"], 0, 0x8000)
+            finally:
+                k.CloseHandle(h)
     data[key] = {"pid": pid, "name": name, "hwnd": hwnd,
                  "p_code": p_code, "p_param": p_param}
     try:
-        json.dump(data, open(STATE_FILE, "w", encoding="utf-8"), indent=1)
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1)
     except Exception:
         pass
 
 
 def stop_resident():
-    """给所有常驻线程的 stopFlag 写 1，让它们退出"""
+    """给所有常驻线程的 stopFlag 写 1，等它们退出后释放远程内存"""
     if not os.path.exists(STATE_FILE):
         return 0
     try:
-        data = json.load(open(STATE_FILE, encoding="utf-8"))
+        with open(STATE_FILE, encoding="utf-8") as f:
+            data = json.load(f)
     except Exception:
         return 0
     n = 0
+    import time
     for key, ent in data.items():
         pid = ent.get("pid")
         p_param = ent.get("p_param")
+        p_code = ent.get("p_code")
         if not pid or not p_param:
             continue
         h = k.OpenProcess(PROCESS_ALL_ACCESS, False, pid)
@@ -414,6 +434,12 @@ def stop_resident():
             if k.WriteProcessMemory(h, p_param + 32, ctypes.byref(flag), 4,
                                     ctypes.byref(written)):
                 n += 1
+                # 等常驻线程退出（Sleep 100ms），再释放远程内存；
+                # 释放仍在执行的代码页会崩目标进程，所以必须等
+                time.sleep(0.25)
+                if p_code:
+                    k.VirtualFreeEx(h, p_code, 0, 0x8000)
+                k.VirtualFreeEx(h, p_param, 0, 0x8000)
         finally:
             k.CloseHandle(h)
     try:

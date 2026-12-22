@@ -113,10 +113,9 @@ def main():
 
     if aff.value == WDA:
         print("[demo] 窗口已经受保护，先临时取消再演示对比...")
-        inject_shield.inject_set_affinity(hwnd, verify=False)  # 占位：下面直接写 0
-        # 直接设 0 取消（同一进程内注入方法只支持设 0x11，这里用简单远程方式）
-        # 用 SetWindowDisplayAffinity 直接设 0 会被 UIPI 拦，所以用注入 shellcode 传 0
-        set_affinity_via_inject(hwnd, 0)
+        # 先停常驻线程，否则它 100ms 后会把护盾重新设回来
+        inject_shield.stop_resident()
+        inject_shield.inject_set_affinity(hwnd, verify=True, value=0)
         u.GetWindowDisplayAffinity(hwnd, ctypes.byref(aff))
         print(f"[demo] 取消后 affinity={aff.value}")
 
@@ -146,46 +145,11 @@ def main():
 
     if a.restore:
         print("[demo] 取消保护（affinity 归 0）...")
+        inject_shield.stop_resident()
         inject_shield.inject_set_affinity(hwnd, verify=True, value=0)
         u.GetWindowDisplayAffinity(hwnd, ctypes.byref(aff))
         print(f"[demo]   恢复后 affinity={aff.value}")
     return 0
-
-
-def set_affinity_via_inject(hwnd, value):
-    """注入 shellcode 设任意 affinity 值（0=取消，0x11=保护）"""
-    import ctypes
-    from ctypes import wintypes
-    import win32process
-    k = ctypes.WinDLL("kernel32", use_last_error=True)
-    tid, pid = win32process.GetWindowThreadProcessId(hwnd)
-    func_addr = inject_shield.remote_func_addr(pid, "user32.dll", "SetWindowDisplayAffinity")
-    if not func_addr:
-        print("[demo] 无法定位函数地址")
-        return False
-    hproc = k.OpenProcess(0x1F0FFF, False, pid)
-    if not hproc:
-        print(f"[demo] OpenProcess 失败 err={ctypes.get_last_error()}")
-        return False
-    try:
-        params = ctypes.create_string_buffer(24)
-        ctypes.memmove(params, ctypes.byref(ctypes.c_ulonglong(hwnd)), 8)
-        ctypes.memmove(ctypes.byref(params, 8), ctypes.byref(ctypes.c_ulonglong(value)), 8)
-        ctypes.memmove(ctypes.byref(params, 16), ctypes.byref(ctypes.c_ulonglong(func_addr)), 8)
-        p_code = k.VirtualAllocEx(hproc, None, len(inject_shield.SHELLCODE_X64), 0x3000, 0x40)
-        p_param = k.VirtualAllocEx(hproc, None, 24, 0x3000, 0x04)
-        written = ctypes.c_size_t(0)
-        k.WriteProcessMemory(hproc, p_code, inject_shield.SHELLCODE_X64,
-                             len(inject_shield.SHELLCODE_X64), ctypes.byref(written))
-        k.WriteProcessMemory(hproc, p_param, params, 24, ctypes.byref(written))
-        th = k.CreateRemoteThread(hproc, None, 0, p_code, p_param, 0, None)
-        k.WaitForSingleObject(th, 3000)
-        k.CloseHandle(th)
-        k.VirtualFreeEx(hproc, p_code, 0, 0x8000)
-        k.VirtualFreeEx(hproc, p_param, 0, 0x8000)
-        return True
-    finally:
-        k.CloseHandle(hproc)
 
 
 if __name__ == "__main__":

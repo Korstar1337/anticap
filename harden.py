@@ -170,20 +170,28 @@ def _probe_screen_diff(hwnd):
     u.GetWindowDisplayAffinity(hwnd, ctypes.byref(aff))
     cur = aff.value
 
-    # 采样1：当前状态
+    # 常驻线程会每 100ms 把 affinity 重设为 0x11，差分期间必须先停掉，
+    # 否则"临时关护盾"立刻被改回，差分结果无意义
+    inject_shield.stop_resident()
+
+    # 采样1：当前状态（护盾开）
     a1 = grab_screen_region(cx, cy, cw, ch)
     # 采样2：临时关护盾
     inject_shield.inject_set_affinity(hwnd, verify=False, value=0)
     import time
     time.sleep(0.2)
     a2 = grab_screen_region(cx, cy, cw, ch)
-    # 恢复
-    inject_shield.inject_set_affinity(hwnd, verify=False, value=0x11)
+    # 恢复到差分前的原始状态
+    inject_shield.inject_set_affinity(hwnd, verify=False, value=cur)
     time.sleep(0.2)
 
-    if a1 == a2:
-        return True, "开关护盾后抓屏内容一致 -> 窗口确实被排除在抓屏之外（护盾生效）"
-    return False, "开关护盾后抓屏内容不同 -> 窗口内容出现在抓屏里（护盾被绕过！）"
+    # WDA_EXCLUDEFROMCAPTURE 语义：窗口内容从抓屏中被排除，抓屏看到的是它后面的背景。
+    # 所以 护盾开(a1)=背景、护盾关(a2)=窗口内容；两者【不同】才说明护盾真的把窗口排除了。
+    if cur != WDA:
+        return None, "当前未开护盾（affinity=%d），无需做差分判定" % cur
+    if a1 != a2:
+        return True, "开关护盾后抓屏内容不同 -> 护盾确实把窗口排除在抓屏之外（生效）"
+    return False, "开关护盾后抓屏内容一致 -> 护盾未生效，窗口仍出现在抓屏里（可能被绕过！）"
 
 
 def cmd_probe():
