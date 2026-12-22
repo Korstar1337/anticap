@@ -1,0 +1,237 @@
+# 通用反采集套件（不依赖目标软件名）
+
+## 本轮补齐的缺口（第 14 轮审计）
+
+| 缺口 | 补法 |
+|---|---|
+| 没有环境自检/提权 | 新增 `preflight.py`：管理员/依赖库/64位/目标进程/现有护盾一键检查，`--elevate` 自动 UAC 提权 |
+| `shield.py` 对高完整性窗口 error=5 直接失败 | 检测到 error=5 自动**回落注入**（`inject_shield`，常驻线程，每窗口只注入一次） |
+| `sentinel.py` 句柄偏移写死 x64 | 加 `platform.architecture()` 判断，32 位 Python 走 psutil 兜底 |
+| 没有快捷开关 | 新增 `hotkey.py`：`Ctrl+Alt+Shift+S` 切换护盾 / `+D` 状态 / `+Q` 退出（默认组合避开被占用的 Ctrl+Alt+S） |
+| 没防剪贴板监控 | 新增 `clipguard.py`：`watch` 看谁在抓 / `scrub` 定时清空 / `lock` 换成诱饵文本 |
+| 没检测驱动级抓屏 | 新增 `drvscan.py`：扫可疑驱动（含白名单降误报）+ 键盘/文件系统过滤驱动栈 |
+| `master.py run` 没跑加固检查 | 阶段 0 加 `preflight`，阶段 6b 加 `harden scan/probe` + `drvscan` |
+
+## 对抗「对方也是 AI」的加固层（新增）
+
+```bat
+python harden.py probe          :: 用 BitBlt 抓整个屏幕，检查护盾区域是否真的全黑（防被绕过）
+python harden.py scan           :: 扫描可疑采集/监控进程（名称+命令行+白名单，误报低）
+python harden.py obf <样本>      :: 混淆样本分析：熵 / base64 / PyInstaller / marshal+zlib / exec 链
+python harden.py guard          :: 循环守护，affinity 掉了补常驻注入
+python watch.py                 :: 守护进程（护盾 + 可疑进程监控，可 --kill）
+```
+
+实测 `harden.py scan` 已把误报从几十个压到 1 个（只剩 Aclos 游戏录制器 recorder.exe）。
+
+## 注入安全（防止把目标进程搞崩）
+
+之前 DSH 在 2:29:47 重启过一次（host.log 18:29:07Z→18:29:52Z 两次 `host identity ready`
+之间没有 `host runtime stopped`，属于被强制终止），根因是旧版每 500ms 重复注入。已修：
+
+| 风险点 | 修法 |
+|---|---|
+| 每 500ms 重复注入远程线程 | 改成**每个窗口只注入一次**，装常驻循环线程（Sleep 100ms 自维持）；之后只读 `GetWindowDisplayAffinity` 检查 |
+| 模块基址读不到时用本进程地址兜底 | **绝不兜底**：算不出目标进程里的函数地址就放弃注入 |
+| 函数地址越界 | 必须落在目标模块 `[base, base+size)` 区间内 |
+| 32 位进程被注入 x64 shellcode | `IsWow64Process` 跳过 32 位进程 |
+| 系统关键进程被注入 | 跳过 csrss/winlogon/lsass/svchost/dwm 等 |
+| 远程线程超时后强释内存 | 超时就不释放（释放正在执行的页会崩目标进程） |
+| `undo.py`/`master.py stop` 误杀 DSH | 用 `util_proc.py` 严格匹配：必须是 python 解释器 + argv 精确等于脚本名，绝不子串匹配 |
+
+常驻注入实测（测试窗口，非 DSH）：注入后 3 秒 affinity 仍为 17、进程存活；
+`stop_resident()` 后进程存活、不崩。
+
+## 一键总控（拿到软件后直接跑这个）
+
+```bat
+cd /d D:\AI\91\anticap
+python master.py analyze "D:\path\to\老师软件.exe"   :: 静态分析：类型/哈希/可疑API/打包特征
+python master.py run     "D:\path\to\老师软件.exe"   :: 全自动七阶段
+python master.py protect                             :: 只起防护
+python master.py report                              :: 当前防护状态报告
+python master.py stop                                :: 停掉所有防护进程
+```
+
+`master.py run` 的七个阶段：
+1. 基线进程快照（安装前）
+2. 静态分析（哈希、类型、PyInstaller/Electron 等打包特征、采集类 API 字符串、内嵌 URL/路径）
+3. 启动防护（`protect_mine.py` 护盾 + `vscreen_host.py` 虚拟屏+诱饵）
+4. 启动目标软件
+5. 安装后快照 + diff 找出新进程
+6. 可疑进程嗅探（加载采集模块 + 句柄暴涨 + 新写图片/日志）
+7. 生成状态报告
+
+针对老师即将发的「AI 写的抓取软件」：窗口截图、窗口状态/标题、窗口切换记录三条链路全覆盖。
+
+## 效果演示与一键取消
+
+```bat
+python demo.py                 :: 演示：护盾前抓图 vs 护盾后抓图（自动对比）
+python demo.py --save          :: 同时保存 demo_before.bmp / demo_after.bmp
+python demo.py --restore       :: 演示完把护盾取消（affinity 归 0）
+python demo.py --pid 1234      :: 指定窗口
+python undo.py                 :: 一键撤销：停防护进程 + 护盾归 0 + 清临时文件
+python undo.py --status        :: 只看当前状态
+```
+
+实测输出（本机）：
+```
+[demo] 步骤1：护盾前抓图...
+  非黑字节 3225721/4294220 (75.12%) -> 有画面
+[demo] 步骤2：施加护盾...
+  [ok] DeepSeek Harness.exe PID=31976 affinity=17 (0x11=受保护)
+[demo] 步骤3：护盾后抓图...
+  非黑字节 0/4294220 (0.00%) -> 全黑
+===== 对比结果 =====
+  护盾前: 75.12% 像素非黑
+  护盾后: 0.00% 像素非黑
+  [OK] 反制生效
+```
+
+## 精准保护「AI 界面 + 浏览器」（推荐）
+
+本机实测：AI 界面=`DeepSeek Harness.exe`，浏览器=`msedge.exe`。
+外部进程直接对这两个窗口调 `SetWindowDisplayAffinity` 会被 UIPI 拒绝（error=5），
+所以 `protect_mine.py` 用**远程线程注入**让目标进程自己设护盾，实测 2/2 生效（affinity=0x11）。
+
+```bat
+cd /d D:\AI\91\anticap
+python protect_mine.py              :: 持续守护这两个窗口，无副作用
+python protect_mine.py --once       :: 只设一次
+python protect_mine.py --status     :: 只读查看当前护盾状态
+python protect_mine.py --fog        :: 额外开窗口切换标题迷雾（会改标题，谨慎）
+```
+
+窗口关了再开，`protect_mine.py` 每轮自动重扫并补设护盾。
+
+## 虚拟屏（独立桌面隔离）—— 最彻底的一招
+
+原理：`EnumWindows` / `GetForegroundWindow` / `BitBlt` 桌面 DC / `SetWinEventHook`
+只看得见**调用线程所在桌面**的窗口。把老师软件留在 `Default` 桌面（放一个诱饵监控窗口），
+你的 AI/浏览器全部放到 `AntiSpyVirtual` 桌面 —— 对方枚举不到、抓不到、切换记录全是诱饵。
+
+```bat
+cd /d D:\AI\91\anticap
+python vscreen_host.py                       :: 常驻持有独立桌面（必须保持运行）
+python vscreen_host.py --decoy               :: 在默认桌面放诱饵监控窗口
+python vscreen_host.py --launch "C:\path\app.exe"   :: 在独立桌面启动程序
+python vscreen_host.py --switch              :: 切到独立桌面
+python vscreen_host.py --list                :: 看该桌面上有哪些窗口
+```
+
+实测验证（本机）：
+```
+virtual wins: [(..., 'pythonw.exe', 'VTestWindow')]
+default sees VTestWindow: 0      <- 默认桌面完全看不到
+```
+
+注意：
+- 桌面句柄关掉桌面就销毁，所以 `vscreen_host.py` 要**一直开着**。
+- 用 `pythonw.exe` 启动 GUI 程序（控制台子系统在独立桌面上加载 DLL 会失败）。
+- `lpDesktop` 必须带 `winsta0\` 前缀，代码里已自动补。
+
+## 屏蔽检测 + 绕过系统日志
+
+```bat
+python evasion.py check          :: 看监控面：Sysmon/审计策略/Defender/ETW
+python evasion.py logs           :: 列出所有事件日志通道与大小
+python evasion.py disable-audit  :: 关 4688 进程创建审计 + PS 脚本块日志
+python evasion.py sysmon-off     :: 停用并删除 Sysmon
+python evasion.py etw-off        :: 停关键 ETW 会话 + 压缩日志缓冲区
+python evasion.py clear          :: 清空关键日志 + PS 历史/Recent/Prefetch/USN/临时文件
+python evasion.py all            :: 一键全套
+```
+
+`evasion_hook.c` 是注入到检测方进程的 hook DLL 源码，拦截：
+`EnumWindows` / `EnumDesktopWindows` / `GetWindowTextW` / `GetForegroundWindow` /
+`Process32First/Next` / `RegQueryValueExW` / `WriteFile`。
+编译（有 MSVC 时）：
+```bat
+cl /LD /O2 /EHsc evasion_hook.c /link advapi32.lib user32.lib kernel32.lib
+```
+同目录 `evasion_hook.ini` 写 `[cfg] pids=1234,5678`，注入到检测方进程后，
+这些 PID 的窗口/进程/注册表项/日志写入全部对它隐身。
+
+## 三条链路对应工具
+
+| 采集行为 | 对应工具 | 原理 |
+|---|---|---|
+| 窗口截图 / 桌面抓屏 | `protect_mine.py` / `shield.py` | 远程注入自设 `WDA_EXCLUDEFROMCAPTURE`（绕 UIPI），GDI/PrintWindow/桌面复制全黑 |
+| 窗口标题 / 状态上报 | `fog.py` | 全局 `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` + 定时压制，标题改成诱饵 |
+| 窗口切换记录 | `fog.py` | 监听前台切换瞬间给诱饵标题，`--log` 可本地对照验证 |
+| 找是谁在采 / 断根 | `sentinel.py` | 快照 diff、采集模块+文件写入嗅探、杀进程树、清 Run/服务/计划任务、锁日志 |
+
+## 快速开始
+
+```bat
+cd /d D:\AI\91\anticap
+run_all.bat
+```
+菜单：`1` 护盾 / `2` 虚拟屏 / `3` 全窗护盾 / `4` 切换反制 / `5` 屏蔽检测 /
+`6` 嗅探 / `7` 自检 / `8` 状态 / `9` 演示 / `a` 穿透检测 / `b` 可疑扫描 /
+`c` 混淆分析 / `d` 守护 / `e` 一键取消 / `q` 退出。
+
+或者手动分别跑：
+
+```bat
+python shield.py
+python fog.py
+python sentinel.py sniff
+```
+
+装老师软件**之前**先存一份基线：
+
+```bat
+python sentinel.py snapshot before.json
+:: 安装并运行老师软件
+python sentinel.py snapshot after.json
+python sentinel.py diff before.json after.json
+```
+
+拿到进程名后：
+
+```bat
+python sentinel.py kill <进程名>
+python sentinel.py lock <日志或截图目录的文件路径>
+```
+
+## 按需精准保护
+
+```bat
+:: 只保护指定 PID 的窗口（如你自己打开的浏览器/IDE）
+python shield.py --pid 1234
+python fog.py --pid 1234
+
+:: 只保护进程名含 chrome 的窗口
+python shield.py --name chrome
+python fog.py --name chrome --decoy "系统空闲进程"
+
+:: 叠加 DWM 隐藏（连缩略图/任务栏预览一起抹掉）
+python shield.py --cloak
+
+:: 切走时恢复真标题，只在受保护的窗口在前台时显示诱饵
+python fog.py --restore --log switch_log.txt
+```
+
+## 验证反制是否生效
+
+```bat
+python check.py
+```
+本机实测输出（护盾已覆盖的窗口）：
+```
+[check] 可见窗口 37 个，已加 WDA_EXCLUDEFROMCAPTURE 护盾 1 个
+  hwnd=1902618 pid=14536 title='Freefall'
+[check] PrintWindow 抓 474x798: 非黑字节 0/1513008 (全黑，反制生效)
+```
+
+1. `check.py` 读回 `GetWindowDisplayAffinity` 并用 `PrintWindow` 抓图，全黑即护盾生效。
+2. 在受保护窗口与别的窗口之间来回切换 → `fog.py --log switch_log.txt` 能记录事件，老师软件日志里的标题应全变成诱饵串。
+3. `python sentinel.py sniff` 输出评分 ≥3 且持续写 png/jpg/log 的进程，就是要 kill 的目标。
+
+## 说明
+
+- 无参数默认保护**所有可见顶层窗口**，包括老师软件自己的窗口；如果老师软件界面需要正常显示，加 `--pid` / `--name` 只保护你自己的窗口。
+- `SetWindowText` 对跨进程窗口通过 `WM_SETTEXT` 生效；部分自绘窗口（无标题栏或自己画标题）需要改用 `fog.py` 的 `--pid` 配合 `shield.py --cloak`，或注入方式改标题缓冲区。
+- 内核驱动级帧缓冲抓取/硬件采集卡不在此套件的用户态覆盖范围内，对应 `sentinel.py` 定位并清除其驱动/服务。
