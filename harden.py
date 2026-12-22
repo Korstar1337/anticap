@@ -61,22 +61,9 @@ WHITELIST = (
 
 
 def target_windows():
-    out = []
-
-    def cb(hwnd, _):
-        if not win32gui.IsWindowVisible(hwnd):
-            return True
-        tid, pid = win32process.GetWindowThreadProcessId(hwnd)
-        try:
-            n = psutil.Process(pid).name().lower()
-        except Exception:
-            return True
-        if any(k in n for k in TARGETS):
-            out.append((hwnd, pid, n))
-        return True
-
-    win32gui.EnumWindows(cb, None)
-    return out
+    """自适应选每个目标进程的主窗口（排除 50x45 小弹窗/工具栏）"""
+    import winpick
+    return winpick.pick_all_main(TARGETS)
 
 
 def grab_screen_region(x, y, w, h):

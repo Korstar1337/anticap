@@ -100,12 +100,15 @@ def main():
     ap.add_argument("--restore", action="store_true")
     a = ap.parse_args()
 
-    targets = find_target(a.pid)
-    if not targets:
-        print("[demo] 没有找到目标窗口（先打开 AI 界面或浏览器）")
+    # 自适应选主窗口（按可见/标题/样式/面积/前台综合打分，自动排除小弹窗）
+    import winpick
+    picked = winpick.pick_main(pid_filter=a.pid) if a.pid else winpick.pick_main(
+        ["DeepSeek Harness", "msedge", "chrome", "firefox"])
+    if not picked:
+        print("[demo] 没有找到合适的主窗口（先打开 AI 界面或浏览器）")
         return 1
-    # 选面积最大的窗口，避开 50x45 的小弹窗/隐藏辅助窗
-    hwnd, pid, name, w, h = max(targets, key=lambda t: t[3] * t[4])
+    hwnd, pid, name, rect = picked
+    w, h = rect[2] - rect[0], rect[3] - rect[1]
     print(f"[demo] 目标: {name} PID={pid} hwnd={hwnd} 尺寸={w}x{h}")
 
     aff = wintypes.DWORD()

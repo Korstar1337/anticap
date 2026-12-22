@@ -47,22 +47,9 @@ DEFAULT_NAMES = ["DeepSeek Harness", "msedge"]
 
 
 def target_windows(names):
-    out = []
-
-    def cb(hwnd, _):
-        if not win32gui.IsWindowVisible(hwnd):
-            return True
-        tid, pid = win32process.GetWindowThreadProcessId(hwnd)
-        try:
-            n = psutil.Process(pid).name().lower()
-        except Exception:
-            return True
-        if any(k.lower() in n for k in names):
-            out.append((hwnd, pid, n))
-        return True
-
-    win32gui.EnumWindows(cb, None)
-    return out
+    """每个目标 PID 只选自适应打分最高的主窗口"""
+    import winpick
+    return winpick.pick_all_main(names)
 
 
 def get_affinity(hwnd):
@@ -75,7 +62,7 @@ def get_affinity(hwnd):
 def status(names):
     wins = target_windows(names)
     print(f"[status] 找到 {len(wins)} 个目标窗口")
-    for hwnd, pid, n in wins:
+    for hwnd, pid, n, *_ in wins:
         a = get_affinity(hwnd)
         print(f"  PID={pid:<6} {n:<22} hwnd={hwnd:<8} "
               f"affinity={a} {'受保护' if a == WDA else '未保护'}")
@@ -123,7 +110,7 @@ def main():
         while True:
             wins = target_windows(names)
             okc = 0
-            for hwnd, pid, n in wins:
+            for hwnd, pid, n, *_ in wins:
                 a = get_affinity(hwnd)
                 if a == WDA:
                     okc += 1

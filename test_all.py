@@ -105,7 +105,7 @@ def main():
         if not t:
             record("T2 目标窗口", False, "请先打开 AI 界面或浏览器")
             return 1
-        hwnd, pid, name = t
+        hwnd, pid, name = t[0], t[1], t[2]
         print(f"  目标窗口: {name} PID={pid} hwnd={hwnd}", flush=True)
 
         # 确保从无护盾状态开始

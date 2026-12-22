@@ -36,6 +36,43 @@
   每窗口只注入一次
 # 通用反采集套件（不依赖目标软件名）
 
+## 自适应主窗口选择 + 切屏日志反制
+
+### 自适应选窗（winpick.py）
+
+不再按"第一个窗口"或"最大窗口"挑，而是按可见/非空标题/WS_CAPTION/非工具窗/
+面积占屏比/宽高比/前台状态综合打分，自动排除 Edge 的 50×45 小弹窗、悬浮球、
+通知窗。已接入 `demo.py` / `harden.py` / `protect_mine.py` / `inject_shield.py`。
+
+```bat
+python winpick.py                 :: 列出所有候选主窗口与得分
+```
+
+本机实测：
+```
+screen: 2560 x 1600
+  score= 122.0 PID=29348  msedge.exe             2578x1618 (主窗口)
+  score=  67.8 PID=27256  deepseek harness.exe   1596x1036
+  (50x45 小弹窗全部被排除)
+```
+
+### 切屏日志反制（switch_guard.py）
+
+对方记录切屏只有三条链路：
+
+| 链路 | 反制 | 命令 |
+|---|---|---|
+| `GetForegroundWindow` + `GetWindowTextW` 轮询 | **独立桌面**：对方桌面里根本没有你的窗口 | `python switch_guard.py decoy` |
+| `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` 事件 | **跨桌面收不到事件**（WinEventHook 只看同桌面） | 同上 |
+| 标题记录 | 标题诱饵（切屏瞬间改标题） | `python switch_guard.py fog` |
+| 日志落盘 | 查杀采集进程 + 锁日志 | `python switch_guard.py kill <进程名>` |
+
+```bat
+python switch_guard.py status     :: 看当前监听面/前台/桌面
+python switch_guard.py decoy      :: 独立桌面 + 诱饵（最彻底，推荐）
+python switch_guard.py back       :: 切回默认桌面
+```
+
 ## 怎么测试（一键回归自检）
 
 ```bat

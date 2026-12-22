@@ -450,18 +450,14 @@ def stop_resident():
 
 
 def collect(names=None, all_windows=False):
-    names = [n.strip().lower() for n in (names or "").split(",") if n.strip()]
+    """自适应选目标进程的主窗口；--all 时才枚举全部可见窗口"""
+    if not all_windows:
+        import winpick
+        return [hwnd for hwnd, _, _, _ in winpick.pick_all_main(names or [])]
     out = []
 
     def cb(hwnd, _):
-        if not win32gui.IsWindowVisible(hwnd):
-            return True
-        tid, pid = win32process.GetWindowThreadProcessId(hwnd)
-        try:
-            n = psutil.Process(pid).name().lower()
-        except Exception:
-            return True
-        if all_windows or any(k in n for k in names):
+        if win32gui.IsWindowVisible(hwnd):
             out.append(hwnd)
         return True
 
