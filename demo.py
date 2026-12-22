@@ -104,7 +104,8 @@ def main():
     if not targets:
         print("[demo] 没有找到目标窗口（先打开 AI 界面或浏览器）")
         return 1
-    hwnd, pid, name, w, h = targets[0]
+    # 选面积最大的窗口，避开 50x45 的小弹窗/隐藏辅助窗
+    hwnd, pid, name, w, h = max(targets, key=lambda t: t[3] * t[4])
     print(f"[demo] 目标: {name} PID={pid} hwnd={hwnd} 尺寸={w}x{h}")
 
     aff = wintypes.DWORD()

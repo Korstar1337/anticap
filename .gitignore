@@ -4,7 +4,9 @@ __pycache__/
 _before.json
 _after.json
 _resident_state.json
+_patch_state.json
 demo_*.bmp
+demo_*.png
 demo_tmp.bmp
 *.out
 *.err
