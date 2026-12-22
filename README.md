@@ -1,3 +1,39 @@
+﻿# anticap — Windows 反采集 / 反监控工具箱
+
+> 面向「老师发一个 AI 写的抓屏/窗口监控软件」场景，覆盖截图、窗口标题/状态、
+> 窗口切换记录、剪贴板、驱动级抓屏五条链路。全部纯 Python + ctypes，无需编译器。
+
+## 能力一览
+
+| 文件 | 作用 |
+|---|---|
+| `master.py` | 一键总控：analyze / run / protect / report / stop |
+| `protect_mine.py` | AI+浏览器定向护盾（远程注入自设，常驻线程） |
+| `inject_shield.py` | 远程线程注入设 WDA_EXCLUDEFROMCAPTURE（绕 UIPI error=5） |
+| `shield.py` | 全窗护盾（error=5 自动回落注入） |
+| `virtual_screen.py` + `vscreen_host.py` | 虚拟屏：独立桌面隔离 + 诱饵窗口 |
+| `fog.py` | 窗口切换记录反制（诱饵标题） |
+| `sentinel.py` | 进程快照 diff + 可疑嗅探 + kill + 清持久化 + 锁日志 |
+| `evasion.py` | 屏蔽检测 + 关审计 + 停 Sysmon + 清日志痕迹 |
+| `evasion_hook.c` | 注入检测方的 hook DLL 源码 |
+| `harden.py` | 护盾穿透检测(probe) / 可疑扫描(scan) / 混淆分析(obf) / 守护(guard) |
+| `watch.py` | 守护进程（护盾 + 可疑进程监控） |
+| `preflight.py` | 环境自检 + UAC 提权 |
+| `hotkey.py` | 全局热键 Ctrl+Alt+Shift+S/D/Q |
+| `clipguard.py` | 剪贴板防护 watch/scrub/lock |
+| `drvscan.py` | 驱动级抓屏 / 过滤驱动栈检测 |
+| `demo.py` | 效果演示（护盾前 75% 像素 vs 护盾后 0%） |
+| `undo.py` | 一键取消全部反制 |
+| `check.py` | 护盾效果自检（PrintWindow 全黑验证） |
+| `util_proc.py` | 进程识别公共模块（防误杀 DSH） |
+
+## 实测数据
+
+- 护盾前 PrintWindow 抓图 75.12% 非黑 -> 护盾后 0.00% 全黑
+- 常驻注入后 3 秒 affinity 仍为 17、进程存活；stop_resident() 后不崩
+- 虚拟桌面隔离：默认桌面 FindWindow 查不到虚拟桌面窗口（0）
+- 注入安全：算不出目标函数地址就放弃（不兜底）、只对 x64、跳过系统关键进程、
+  每窗口只注入一次
 # 通用反采集套件（不依赖目标软件名）
 
 ## 本轮补齐的缺口（第 14 轮审计）
@@ -235,3 +271,4 @@ python check.py
 - 无参数默认保护**所有可见顶层窗口**，包括老师软件自己的窗口；如果老师软件界面需要正常显示，加 `--pid` / `--name` 只保护你自己的窗口。
 - `SetWindowText` 对跨进程窗口通过 `WM_SETTEXT` 生效；部分自绘窗口（无标题栏或自己画标题）需要改用 `fog.py` 的 `--pid` 配合 `shield.py --cloak`，或注入方式改标题缓冲区。
 - 内核驱动级帧缓冲抓取/硬件采集卡不在此套件的用户态覆盖范围内，对应 `sentinel.py` 定位并清除其驱动/服务。
+
