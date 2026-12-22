@@ -70,7 +70,8 @@ def main():
 
     print("[undo] 步骤2：结束防护进程")
     import util_proc
-    for pid, name in util_proc.kill_helpers():
+    # 允许其他 undo.py 实例存活，避免并发停止时互相杀掉
+    for pid, name in util_proc.kill_helpers(allow=("undo.py",)):
         print(f"  已结束 PID={pid} {name}")
 
     print("[undo] 步骤3：取消窗口护盾（affinity -> 0）")

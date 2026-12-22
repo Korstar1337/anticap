@@ -71,17 +71,30 @@ def list_helpers(include_self=False):
     return out
 
 
-def kill_helpers():
-    """只杀我们自己的 python 脚本进程，绝不碰 DSH / powershell，也绝不杀自己"""
+def kill_helpers(allow=()):
+    """只杀我们自己的 python 脚本进程，绝不碰 DSH / powershell，也绝不杀自己。
+
+    allow: 允许存活的脚本名集合（如 undo.py 调用时允许其他 undo.py 实例，
+           避免多个 undo 并发时互相杀掉导致 exit code 15）。
+    """
     import psutil
     killed = []
+    my_pid = os.getpid()
+    # 我的父进程（例如 master.py 调 undo.py）也不杀，避免把调用方干掉
+    try:
+        parent = psutil.Process(my_pid).ppid()
+    except Exception:
+        parent = -1
+    allow = set(allow)
     for p in psutil.process_iter(["pid", "name", "exe", "cmdline"]):
         try:
-            if p.info["pid"] == os.getpid():
+            pid = p.info["pid"]
+            if pid in (my_pid, parent):
                 continue
-            if helper_script_of(p):
+            s = helper_script_of(p)
+            if s and s not in allow:
                 p.kill()
-                killed.append((p.info["pid"], p.info["name"]))
+                killed.append((pid, p.info["name"]))
         except Exception:
             pass
     return killed
