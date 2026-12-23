@@ -82,6 +82,14 @@ u.SetWinEventHook.argtypes = [
 ]
 u.SetWinEventHook.restype = HWINEVENTHOOK
 u.UnhookWinEvent.argtypes = [HWINEVENTHOOK]
+# 消息循环必须显式声明 argtypes，否则 64 位 HWND/LPARAM 会被 c_int 截断
+u.PeekMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND,
+                           wintypes.UINT, wintypes.UINT, wintypes.UINT]
+u.PeekMessageW.restype = wintypes.BOOL
+u.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+u.TranslateMessage.restype = wintypes.BOOL
+u.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+u.DispatchMessageW.restype = ctypes.c_ssize_t
 
 # 白名单：这些程序的窗口【保持可见】，录屏能看到
 # 匹配方式是「进程名包含关键字」，所以只放足够具体的名字：

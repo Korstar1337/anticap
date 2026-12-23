@@ -245,9 +245,12 @@ def cmd_patch(rest):
 
 
 def main():
-    # patch 子命令的参数直接透传给 patch_api.py，不走 argparse（避免 REMAINDER 的坑）
+    # patch / tia_only 子命令的参数直接透传，不走 argparse（避免 REMAINDER 的坑）
     if len(sys.argv) > 1 and sys.argv[1] == "patch":
         return cmd_patch(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "tia_only":
+        return subprocess.run([sys.executable, os.path.join(HERE, "tia_only.py")]
+                              + sys.argv[2:]).returncode
     ap = argparse.ArgumentParser(description="一键总控")
     sub = ap.add_subparsers(dest="cmd")
     p1 = sub.add_parser("analyze"); p1.add_argument("path")
@@ -256,6 +259,7 @@ def main():
     sub.add_parser("report")
     sub.add_parser("stop")
     sub.add_parser("status")
+    sub.add_parser("tia_only", help="透传给 tia_only.py（白名单排除模式）")
     a = ap.parse_args()
     if a.cmd == "analyze":
         return cmd_analyze(a.path)

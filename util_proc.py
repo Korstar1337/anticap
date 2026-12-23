@@ -8,7 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HELPER_SCRIPTS = (
     "protect_mine.py", "vscreen_host.py", "shield.py", "fog.py",
     "sentinel.py", "master.py", "watch.py", "harden.py", "evasion.py",
-    "demo.py", "undo.py", "check.py",
+    "demo.py", "undo.py", "check.py", "tia_only.py", "switch_guard.py",
+    "virtual_screen.py", "hotkey.py", "clipguard.py", "test_all.py",
 )
 
 

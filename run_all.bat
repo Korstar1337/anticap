@@ -31,10 +31,11 @@ echo  [k] 远程patch采集API patch_api.py
 echo  [l] 守护自愈        watch.py
 echo  [m] 切屏日志反制    switch_guard.py
 echo  [n] 自适应主窗口    winpick.py
+echo  [o] 白名单排除模式  tia_only.py --status
 echo  [t] 一键回归自检    test_all.py
 echo  [q] 退出
 echo.
-set /p choice=请选择 [0-9/a-n/t/q]:
+set /p choice=请选择 [0-9/a-o/t/q]:
 
 if "%choice%"=="0" (
   set /p target=请输入软件路径: 
@@ -148,6 +149,11 @@ if /i "%choice%"=="m" (
 )
 if /i "%choice%"=="n" (
   python winpick.py
+  pause
+  goto :eof
+)
+if /i "%choice%"=="o" (
+  python tia_only.py --status
   pause
   goto :eof
 )

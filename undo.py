@@ -26,24 +26,30 @@ import inject_shield
 u = ctypes.WinDLL("user32", use_last_error=True)
 u.GetWindowDisplayAffinity.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 WDA = 0x11
-TARGETS = ("deepseek harness", "msedge", "chrome", "firefox")
 
 
 def scan_windows():
+    """扫描所有可见且带护盾的窗口（不限进程名）。
+
+    tia_only.py 会给白名单以外的任意进程加护盾，所以不能只扫固定几个进程名；
+    直接按 affinity == WDA 判定，才能把所有被隐藏的窗口恢复干净。
+    """
     out = []
 
     def cb(hwnd, _):
         if not win32gui.IsWindowVisible(hwnd):
             return True
+        aff = wintypes.DWORD()
+        if not u.GetWindowDisplayAffinity(hwnd, ctypes.byref(aff)):
+            return True
+        if aff.value != WDA:
+            return True
         tid, pid = win32process.GetWindowThreadProcessId(hwnd)
         try:
             n = psutil.Process(pid).name().lower()
         except Exception:
-            return True
-        if any(k in n for k in TARGETS):
-            aff = wintypes.DWORD()
-            u.GetWindowDisplayAffinity(hwnd, ctypes.byref(aff))
-            out.append((hwnd, pid, n, aff.value))
+            n = "?"
+        out.append((hwnd, pid, n, aff.value))
         return True
 
     win32gui.EnumWindows(cb, None)
@@ -56,7 +62,7 @@ def main():
     a = ap.parse_args()
 
     wins = scan_windows()
-    print("[undo] 目标窗口当前状态:")
+    print("[undo] 当前受保护窗口:")
     for hwnd, pid, n, aff in wins:
         print(f"  PID={pid:<6} {n:<22} hwnd={hwnd:<8} affinity={aff} "
               f"{'受保护' if aff == WDA else '未保护'}")
@@ -83,7 +89,8 @@ def main():
     print(f"  已取消 {n} 个窗口的护盾")
 
     print("[undo] 步骤4：清理临时文件")
-    for f in ("demo_tmp.bmp", "_before.json", "_after.json", "_resident_state.json"):
+    for f in ("demo_tmp.bmp", "_before.json", "_after.json", "_resident_state.json",
+              "_patch_state.json"):
         p = os.path.join(os.path.dirname(os.path.abspath(__file__)), f)
         if os.path.exists(p):
             try:
