@@ -161,7 +161,11 @@ def main():
                 alive1 = proc.poll() is None
                 rc2, o2 = run("patch_api.py", "--pid", str(proc.pid), "--preset", "capture")
                 st = os.path.join(HERE, "_patch_state.json")
-                dedup = os.path.exists(st) and len(json.load(open(st, encoding="utf-8"))) == 9
+                # 期望条数从 PRESETS 动态读取，避免改 preset 后这里又写死对不上
+                import patch_api
+                expected = len(patch_api.PRESETS["capture"])
+                got = len(json.load(open(st, encoding="utf-8"))) if os.path.exists(st) else -1
+                dedup = got == expected
                 rc3, o3 = run("patch_api.py", "--restore")
                 alive2 = proc.poll() is None
                 record("T9 patch_api 打桩/去重/还原",

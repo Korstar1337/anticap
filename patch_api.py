@@ -66,6 +66,10 @@ STUBS = {
 
 # (模块, 函数, 桩)
 PRESETS = {
+    # 注意：这里刻意不包含 GetForegroundWindow。
+    # switch_guard.py 第 16 行已明确警告：user32 的 GetForegroundWindow 等是
+    # API Set 跳转（api-ms-win-* 转发），直接改首字节会破坏指令流导致目标进程崩溃。
+    # 前台窗口的反制请走 switch_guard.py 的独立桌面 / fog.py 标题诱饵方案。
     "capture": [
         ("gdi32.dll", "BitBlt", "zero"),
         ("gdi32.dll", "StretchBlt", "zero"),
@@ -73,7 +77,6 @@ PRESETS = {
         ("user32.dll", "PrintWindow", "zero"),
         ("user32.dll", "GetWindowTextW", "zero"),
         ("user32.dll", "GetWindowTextA", "zero"),
-        ("user32.dll", "GetForegroundWindow", "zero"),
         ("user32.dll", "GetWindowDC", "zero"),
         ("user32.dll", "GetDC", "zero"),
     ],

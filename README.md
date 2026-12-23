@@ -271,7 +271,9 @@ python evasion.py all            :: 一键全套
 `Process32First/Next` / `RegQueryValueExW` / `WriteFile`。
 编译（有 MSVC 时）：
 ```bat
-cl /LD /O2 /EHsc evasion_hook.c /link advapi32.lib user32.lib kernel32.lib
+cl /LD /O2 evasion_hook.c /link advapi32.lib user32.lib kernel32.lib
+:: MinGW（纯 C，无需 /EHsc —— 该开关是 C++ 异常处理，对 .c 文件无意义）
+gcc -shared -O2 evasion_hook.c -o evasion_hook.dll -ladvapi32 -luser32 -lkernel32
 ```
 同目录 `evasion_hook.ini` 写 `[cfg] pids=1234,5678`，注入到检测方进程后，
 这些 PID 的窗口/进程/注册表项/日志写入全部对它隐身。

@@ -62,7 +62,7 @@ def get_affinity(hwnd):
 def status(names):
     wins = target_windows(names)
     print(f"[status] 找到 {len(wins)} 个目标窗口")
-    for hwnd, pid, n, *_ in wins:
+    for hwnd, pid, n in wins:
         a = get_affinity(hwnd)
         print(f"  PID={pid:<6} {n:<22} hwnd={hwnd:<8} "
               f"affinity={a} {'受保护' if a == WDA else '未保护'}")
@@ -110,7 +110,7 @@ def main():
         while True:
             wins = target_windows(names)
             okc = 0
-            for hwnd, pid, n, *_ in wins:
+            for hwnd, pid, n in wins:
                 a = get_affinity(hwnd)
                 if a == WDA:
                     okc += 1

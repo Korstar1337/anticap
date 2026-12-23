@@ -146,11 +146,16 @@ def pick_main(names=None, pid_filter=0):
 
 
 def pick_all_main(names=None, pid_filter=0):
-    """每个 PID 只取其得分最高的主窗口，返回 [(hwnd, pid, name, rect)]"""
+    """每个 PID 只取其得分最高的主窗口，返回 [(hwnd, pid, name)]
+
+    注意：这里刻意返回 3 元组（不含 rect），与 harden/watch/hotkey/protect_mine
+    等所有调用方的 `for hwnd, pid, name in ...` 解包方式保持一致。
+    需要 rect 的场景请用 pick_main()（返回 4 元组）。
+    """
     best = {}
-    for sc, hwnd, pid, n, _, rect in candidates(names, pid_filter):
+    for sc, hwnd, pid, n, _, _rect in candidates(names, pid_filter):
         if pid not in best:
-            best[pid] = (hwnd, pid, n, rect)
+            best[pid] = (hwnd, pid, n)
     return list(best.values())
 
 

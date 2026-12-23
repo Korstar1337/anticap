@@ -449,11 +449,94 @@ def stop_resident():
     return n
 
 
+def inject_dll(pid, dll_path, quiet=False):
+    """把 DLL 注入目标进程（LoadLibrary 远程线程法）。
+
+    经典流程：VirtualAllocEx 写 DLL 路径 -> CreateRemoteThread 调
+    目标进程里的 kernel32!LoadLibraryW -> 等线程退出 -> 释放路径内存。
+
+    安全规则与 inject_set_affinity 一致：
+      1. 绝不使用本进程地址兜底，算不出 LoadLibraryW 就放弃；
+      2. 只对 x64 进程注入，跳过系统关键进程与自身；
+      3. 线程超时就不释放内存（避免释放正在使用的页）。
+    """
+    dll_path = os.path.abspath(dll_path)
+    if not os.path.exists(dll_path):
+        if not quiet:
+            print(f"  [x] DLL 不存在: {dll_path}")
+        return False
+    try:
+        name = psutil.Process(pid).name()
+    except Exception:
+        if not quiet:
+            print(f"  [x] PID={pid} 不存在")
+        return False
+    if not _safe_target(pid, name):
+        if not quiet:
+            print(f"  [skip] {name} PID={pid} 是系统/32位/自身进程，跳过")
+        return False
+
+    loadlib = remote_func_addr(pid, "kernel32.dll", "LoadLibraryW")
+    if not loadlib:
+        if not quiet:
+            print(f"  [x] {name} PID={pid} 无法定位目标进程里的 LoadLibraryW（放弃注入，绝不兜底）")
+        return False
+
+    hproc = k.OpenProcess(PROCESS_ALL_ACCESS, False, pid)
+    if not hproc:
+        if not quiet:
+            print(f"  [x] {name} PID={pid} OpenProcess失败 err={ctypes.get_last_error()}")
+        return False
+    try:
+        path_bytes = dll_path.encode("utf-16-le") + b"\x00\x00"
+        p_mem = k.VirtualAllocEx(hproc, None, len(path_bytes),
+                                 MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
+        if not p_mem:
+            if not quiet:
+                print(f"  [x] VirtualAllocEx 失败 err={ctypes.get_last_error()}")
+            return False
+        written = ctypes.c_size_t(0)
+        if not k.WriteProcessMemory(hproc, p_mem, path_bytes, len(path_bytes),
+                                    ctypes.byref(written)):
+            if not quiet:
+                print(f"  [x] WriteProcessMemory 失败 err={ctypes.get_last_error()}")
+            k.VirtualFreeEx(hproc, p_mem, 0, 0x8000)
+            return False
+        # LoadLibraryW 的线程入口是单参数（lpParameter = 路径指针），
+        # CreateRemoteThread 会把该值放进 rcx，符合 x64 调用约定。
+        th = k.CreateRemoteThread(hproc, None, 0, loadlib, p_mem, 0, None)
+        if not th:
+            if not quiet:
+                print(f"  [x] CreateRemoteThread 失败 err={ctypes.get_last_error()}")
+            k.VirtualFreeEx(hproc, p_mem, 0, 0x8000)
+            return False
+        try:
+            wait = k.WaitForSingleObject(th, 10000)
+            code = wintypes.DWORD(0)
+            k.GetExitCodeThread(th, ctypes.byref(code))
+            if wait != WAIT_OBJECT_0:
+                # 线程没退出：不能释放路径内存（LoadLibrary 可能仍在读）
+                if not quiet:
+                    print(f"  [x] {name} PID={pid} 远程线程超时未退出，保留内存不释放")
+                return False
+        finally:
+            k.CloseHandle(th)
+        k.VirtualFreeEx(hproc, p_mem, 0, 0x8000)
+        # 线程退出码即 LoadLibraryW 返回的 HMODULE，非 0 表示加载成功
+        ok = code.value != 0
+        if not quiet:
+            print(f"  [{'ok' if ok else 'x'}] {name} PID={pid} "
+                  f"LoadLibraryW 返回 HMODULE={hex(code.value)}")
+        return ok
+    finally:
+        k.CloseHandle(hproc)
+
+
 def collect(names=None, all_windows=False):
     """自适应选目标进程的主窗口；--all 时才枚举全部可见窗口"""
     if not all_windows:
         import winpick
-        return [hwnd for hwnd, _, _, _ in winpick.pick_all_main(names or [])]
+        return [hwnd for hwnd, _, _ in winpick.pick_all_main(names or [])]
     out = []
 
     def cb(hwnd, _):
@@ -473,7 +556,19 @@ def main():
     ap.add_argument("--stop-resident", action="store_true")
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--verify", action="store_true", default=True)
+    ap.add_argument("--dll", default="",
+                    help="把指定 DLL 注入到 --target-pid 指定的进程（配合 evasion_hook.dll 使用）")
+    ap.add_argument("--target-pid", type=int, default=0,
+                    help="DLL 注入的目标进程 PID")
     args = ap.parse_args()
+
+    if args.dll:
+        if not args.target_pid:
+            print("[inject] --dll 需要同时指定 --target-pid")
+            return 1
+        ok = inject_dll(args.target_pid, args.dll)
+        print(f"[inject] DLL 注入{'成功' if ok else '失败'}")
+        return 0 if ok else 1
 
     if args.stop_resident:
         n = stop_resident()
