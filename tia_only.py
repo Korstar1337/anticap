@@ -236,20 +236,28 @@ def run_event_loop(allow, extra, decoy, fog, applied, interval):
       - 事件在窗口已存在但被注入失败时不会重试；
       - 某些进程创建窗口时不发事件（实测存在）。
     """
-    pending = []
+    # pending 用 set 去重：同一窗口的 CREATE 与 SHOW 会各来一次事件，
+    # 去重后避免重复入队与重复注入尝试。
+    pending = set()
+    # 容量上限：注入单个窗口最坏要等远程线程超时（3 秒），期间若事件持续涌入，
+    # 无上限的队列会一直增长。加上限后超出的事件直接丢弃 —— 反正兜底轮询会覆盖。
+    PENDING_MAX = 512
 
     @WINEVENTPROC
     def on_event(hook, event, hwnd, idObject, idChild, dwThread, dwTime):
-        # 只处理顶层窗口对象自身的事件，忽略控件等子对象
+        # 回调内【只做最轻的判断】：过滤对象类型并记录 hwnd。
+        #
+        # 刻意不在这里调 IsWindow / IsWindowVisible / GetWindowText ——
+        # WinEvent 回调是在系统消息处理期间被调用的，在回调里做跨进程 Win32 调用
+        # 可能阻塞事件分发、甚至引发重入。这些检查全部推迟到主循环里做，
+        # 主循环有充足时间且不在回调上下文。
         if idObject != OBJID_WINDOW or idChild != CHILDID_SELF:
             return
-        if not hwnd or not win32gui.IsWindow(hwnd):
+        if not hwnd:
             return
-        if not win32gui.IsWindowVisible(hwnd):
+        if len(pending) >= PENDING_MAX:
             return
-        if not win32gui.GetWindowText(hwnd).strip():
-            return
-        pending.append(hwnd)
+        pending.add(hwnd)
 
     hook = u.SetWinEventHook(
         EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, None, on_event,
@@ -270,31 +278,42 @@ def run_event_loop(allow, extra, decoy, fog, applied, interval):
                 u.TranslateMessage(ctypes.byref(msg))
                 u.DispatchMessageW(ctypes.byref(msg))
 
-            # 即时处理事件捕获到的新窗口
-            while pending:
-                hwnd = pending.pop(0)
-                if not win32gui.IsWindow(hwnd):
-                    continue
-                tid, pid = win32process.GetWindowThreadProcessId(hwnd)
-                if pid == os.getpid():
-                    continue
-                try:
-                    name = psutil.Process(pid).name().lower()
-                except Exception:
-                    continue
-                if name in SHELL:
-                    continue
-                if any(k in name for k in tuple(allow) + tuple(extra)):
-                    continue
-                if aff(hwnd) == WDA:
-                    applied.add((pid, hwnd))
-                    continue
-                try:
-                    if inject_shield.inject_set_affinity(hwnd, verify=True, resident=True, quiet=True):
+            # 即时处理事件捕获到的新窗口。
+            # 这里是主循环而非回调上下文，可以安全做 Win32 调用与注入。
+            if pending:
+                # 先取出再清空，避免处理过程中回调继续往集合里加。
+                batch = list(pending)
+                pending.clear()
+                for hwnd in batch:
+                    if not win32gui.IsWindow(hwnd):
+                        continue
+                    if not win32gui.IsWindowVisible(hwnd):
+                        continue
+                    if not win32gui.GetWindowText(hwnd).strip():
+                        continue
+                    try:
+                        tid, pid = win32process.GetWindowThreadProcessId(hwnd)
+                    except Exception:
+                        continue
+                    if pid == os.getpid():
+                        continue
+                    try:
+                        name = psutil.Process(pid).name().lower()
+                    except Exception:
+                        continue
+                    if name in SHELL:
+                        continue
+                    if any(k in name for k in tuple(allow) + tuple(extra)):
+                        continue
+                    if aff(hwnd) == WDA:
                         applied.add((pid, hwnd))
-                        print("[tia_only] 事件触发补护盾: %s PID=%d hwnd=%d" % (name, pid, hwnd), flush=True)
-                except Exception:
-                    pass
+                        continue
+                    try:
+                        if inject_shield.inject_set_affinity(hwnd, verify=True, resident=True, quiet=True):
+                            applied.add((pid, hwnd))
+                            print("[tia_only] 事件触发补护盾: %s PID=%d hwnd=%d" % (name, pid, hwnd), flush=True)
+                    except Exception:
+                        pass
 
             # 兜底轮询
             now = time.time()
