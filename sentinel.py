@@ -253,11 +253,16 @@ def clean_persistence(name):
         out = subprocess.run(["sc", "query", "state=", "all"], capture_output=True,
                              text=True, timeout=15).stdout
         for line in out.splitlines():
-            if name.lower() in line.lower():
-                svc = line.split()[0]
-                subprocess.run(["sc", "stop", svc], capture_output=True)
-                subprocess.run(["sc", "config", svc, "start=", "disabled"], capture_output=True)
-                print(f"  [-] 服务已禁用: {svc}")
+            # sc query 的行格式是 `SERVICE_NAME: AdobeUpdateService`（冒号后带空格），
+            # 必须按 ':' 切分取右侧，否则会拿到字面量 "SERVICE_NAME:" 导致 sc stop 失败
+            if not line.startswith("SERVICE_NAME"):
+                continue
+            svc = line.split(":", 1)[1].strip()
+            if not svc or name.lower() not in svc.lower():
+                continue
+            subprocess.run(["sc", "stop", svc], capture_output=True)
+            subprocess.run(["sc", "config", svc, "start=", "disabled"], capture_output=True)
+            print(f"  [-] 服务已禁用: {svc}")
     except Exception:
         pass
     # 计划任务

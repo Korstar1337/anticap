@@ -2,13 +2,14 @@
 # -*- coding: utf-8 -*-
 """
 hotkey.py —— 全局热键（不用切命令行就能开关防护）
-热键：
-  Ctrl+Alt+S  切换护盾（开/关）
-  Ctrl+Alt+D  显示当前状态
-  Ctrl+Alt+Q  退出热键监听
+热键（默认修饰键 ctrl+alt+shift，可用 --mod 改）：
+  Ctrl+Alt+Shift+S  切换护盾（开/关）
+  Ctrl+Alt+Shift+D  显示当前状态
+  Ctrl+Alt+Shift+Q  退出热键监听
 用法：
   python hotkey.py
   python hotkey.py --no-shield   只注册状态/退出热键
+  python hotkey.py --mod ctrl+alt  改成 Ctrl+Alt+S/D/Q
 """
 import argparse
 import ctypes

@@ -43,12 +43,33 @@ def run(cmd):
 
 
 def list_drivers():
+    """返回 [(name, path)]，按 driverquery 表头动态定位 Path 列。
+
+    `driverquery /v /fo csv` 的列顺序会随系统语言/版本变化，
+    本机表头为：Module Name,Display Name,Description,Driver Type,Start Mode,
+    State,Status,Accept Stop,Accept Pause,Paged Pool,Code,BSS,Link Date,Path,Init
+    —— Path 实际在索引 13，而旧代码写死 r[4]（那是 Start Mode），
+    导致所有基于路径的关键词匹配全部失效。
+    """
     out = run(["driverquery", "/v", "/fo", "csv"])
+    lines = [l for l in out.splitlines() if l.strip()]
+    if len(lines) < 2:
+        return []
+    header = [h.strip().strip('"').lower() for h in lines[0].split('","')]
+    try:
+        name_idx = header.index("module name")
+    except ValueError:
+        name_idx = 0
+    try:
+        path_idx = header.index("path")
+    except ValueError:
+        path_idx = 13  # 兜底：英文表头的 Path 位置
     rows = []
-    for line in out.splitlines()[1:]:
+    for line in lines[1:]:
         parts = line.strip('"').split('","')
-        if len(parts) >= 5:
-            rows.append(parts)
+        if len(parts) <= max(name_idx, path_idx):
+            continue
+        rows.append((parts[name_idx], parts[path_idx]))
     return rows
 
 
@@ -56,14 +77,14 @@ def scan_drivers():
     rows = list_drivers()
     print(f"[drvscan] 已加载驱动 {len(rows)} 个")
     hits = []
-    for r in rows:
-        name = r[0].lower()
-        path = (r[4] if len(r) > 4 else "").lower()
-        if any(w in name or w in path for w in DRV_WHITELIST):
+    for name, path in rows:
+        low_name = name.lower()
+        low_path = path.lower()
+        if any(w in low_name or w in low_path for w in DRV_WHITELIST):
             continue
         for kw in SUSPICIOUS_DRV:
-            if kw in name or kw in path:
-                hits.append((r[0], r[4] if len(r) > 4 else "", kw))
+            if kw in low_name or kw in low_path:
+                hits.append((name, path, kw))
                 break
     if hits:
         print("[drvscan] 可疑驱动:")
